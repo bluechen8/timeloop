@@ -65,6 +65,10 @@ class MultiAAHR
   MultiAAHR operator - (const MultiAAHR& other);
   bool operator == (const MultiAAHR& s) const;
 
+  // Hash over exactly the state that operator == inspects, so that
+  // a == b implies a.Hash() == b.Hash().
+  std::size_t Hash() const;
+
   Point GetTranslation(const MultiAAHR& s) const;
   void Translate(const Point& p);
 

@@ -27,6 +27,8 @@
 
 #include <cmath>
 
+#include <boost/container_hash/hash.hpp>
+
 #include "loop-analysis/point-set-multi-aahr.hpp"
 
 MultiAAHR::MultiAAHR(std::uint32_t order) :
@@ -233,6 +235,23 @@ bool MultiAAHR::operator == (const MultiAAHR& s) const
   }
 
   return true;
+}
+
+std::size_t MultiAAHR::Hash() const
+{
+  // operator == is set-equality over the member AAHRs (which are maintained
+  // disjoint, hence duplicate-free) and ignores order_. So the members must be
+  // folded commutatively -- summed rather than hash_combine'd in sequence,
+  // which would make the result depend on storage order. Addition rather than
+  // XOR so that two distinct members cannot cancel each other out.
+  std::size_t acc = 0;
+  for (auto& a: aahrs_)
+    acc += a.Hash();
+
+  std::size_t h = 0;
+  boost::hash_combine(h, aahrs_.size());
+  boost::hash_combine(h, acc);
+  return h;
 }
 
 Point MultiAAHR::GetTranslation(const MultiAAHR& s) const

@@ -103,6 +103,10 @@ class AxisAlignedHyperRectangle
   AxisAlignedHyperRectangle operator - (const AxisAlignedHyperRectangle& s);
   bool operator == (const AxisAlignedHyperRectangle& s) const;
 
+  // Hash over exactly the state that operator == inspects, so that
+  // a == b implies a.Hash() == b.Hash().
+  std::size_t Hash() const;
+
   bool Contains(const Point& p) const;
 
   Point GetTranslation(const AxisAlignedHyperRectangle& s) const;

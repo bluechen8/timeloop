@@ -1647,6 +1647,60 @@ void NestAnalysis::ComputeAccurateMulticastedAccesses(
   auto h_size = std::max(physical_fanoutX_.at(arch_storage_level_.at(cur->level)), logical_fanoutX_[cur->level]);
   auto v_size = std::max(physical_fanoutY_.at(arch_storage_level_.at(cur->level)), logical_fanoutY_[cur->level]);
 
+  // Pre-compute the match sets: maximal groups of spatial elements whose deltas
+  // compare equal, which are exactly the multicast groups.
+  //
+  // We used to discover these by comparing every pair of spatial deltas, which
+  // costs O(fanout^2) CheckEquality() calls and dominates model runtime on wide
+  // arrays. Delta equality is an equivalence relation, so the groups can be
+  // found by hashing delta content instead. Every hash hit is still confirmed
+  // with CheckEquality, so the partition is exact rather than approximate.
+  //
+  // Deltas are visited in spatial_deltas iteration order, which is the order
+  // the pairwise version used, so each match set is built in the same order and
+  // the loop below encounters the sets in the same order. That keeps the
+  // floating-point hop accumulation identical, not merely equivalent.
+  struct DeltaHash
+  {
+    unsigned pv;
+    std::size_t operator () (const problem::OperationSpace* d) const
+    { return d->Hash(pv); }
+  };
+  struct DeltaEqual
+  {
+    unsigned pv;
+    bool operator () (const problem::OperationSpace* a,
+                      const problem::OperationSpace* b) const
+    { return a->CheckEquality(*b, pv); }
+  };
+
+  // Keyed by the spatial index of the delta that leads each set. Members are
+  // reached through their leader, so only leaders need an entry.
+  problem::PerDataSpace<std::unordered_map<std::uint64_t, std::vector<std::uint64_t>>>
+    match_set_of_leader(workload_->GetShape()->NumDataSpaces);
+
+  for (unsigned pv = 0; pv < workload_->GetShape()->NumDataSpaces; pv++)
+  {
+    std::unordered_map<const problem::OperationSpace*, std::uint64_t,
+                       DeltaHash, DeltaEqual>
+      leader(spatial_deltas.size(), DeltaHash{pv}, DeltaEqual{pv});
+
+    for (auto& [index, delta]: spatial_deltas)
+    {
+      // Deltas already accounted for (e.g. by link transfers) took no part in
+      // the pairwise comparisons either.
+      if (unaccounted_delta[pv].find(index) == unaccounted_delta[pv].end())
+        continue;
+
+      // With multicast disabled every delta leads its own set.
+      auto leader_index = no_multicast[pv]
+        ? index
+        : leader.emplace(&delta, index).first->second;
+
+      match_set_of_leader[pv][leader_index].push_back(index);
+    }
+  }
+
   for (auto delta_it = spatial_deltas.begin(); delta_it != spatial_deltas.end(); delta_it++)
     //for (std::uint64_t i = 0; i < num_deltas; i++)
   {
@@ -1668,35 +1722,14 @@ void NestAnalysis::ComputeAccurateMulticastedAccesses(
         continue;
       }
 
-      unaccounted_delta[pv].erase(unaccounted_it);
-      //unaccounted_delta[i][pv] = false;
-      num_matches[pv] = 1;  // we match with ourselves.
-      match_set[pv].push_back(skewed_spatial_index);
+      // Reaching a still-unaccounted delta means it leads its match set and the
+      // set is intact -- exactly the set the pairwise scan would have built.
+      auto& members = match_set_of_leader[pv].at(skewed_spatial_index);
+      for (auto member: members)
+        unaccounted_delta[pv].erase(member);
 
-      if(!no_multicast[pv]) // If multicasting enabled, look for multicast opportunities
-      {
-        for (auto delta_other_it = std::next(delta_it); delta_other_it != spatial_deltas.end(); delta_other_it++)
-          //for (std::uint64_t j = i + 1; j < num_deltas; j++)
-        {
-          auto& skewed_other_spatial_index = delta_other_it->first;
-          auto& delta_other = delta_other_it->second;
-
-          auto unaccounted_other_it = unaccounted_delta[pv].find(skewed_other_spatial_index);
-          if (unaccounted_other_it != unaccounted_delta[pv].end())
-            //if (unaccounted_delta[j][pv])
-          {
-            if (delta.CheckEquality(delta_other, pv))
-              //if (spatial_deltas[i].CheckEquality(spatial_deltas[j], pv))
-            {
-              // We have a match, record it
-              unaccounted_delta[pv].erase(unaccounted_other_it);
-              //unaccounted_delta[j][pv] = false;
-              num_matches[pv]++;
-              match_set[pv].push_back(skewed_other_spatial_index);
-            }
-          }
-        }
-      }
+      num_matches[pv] = members.size();
+      match_set[pv] = std::move(members);
     }
 
     // NOTE: multicast is # children sharing the same delta

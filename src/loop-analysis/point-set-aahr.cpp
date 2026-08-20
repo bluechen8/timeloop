@@ -27,6 +27,8 @@
 
 #include <iostream>
 
+#include <boost/container_hash/hash.hpp>
+
 #include "loop-analysis/point-set.hpp"
 
 // ---------------------------------------------
@@ -649,6 +651,23 @@ bool AxisAlignedHyperRectangle::operator == (const AxisAlignedHyperRectangle& s)
     }
   }
   return true;
+}
+
+std::size_t AxisAlignedHyperRectangle::Hash() const
+{
+  // Hashes exactly the state operator == inspects -- order_, min_ and max_,
+  // and in particular not gradient_ -- so that a == b implies
+  // a.Hash() == b.Hash(). The reverse is not required: callers confirm a hash
+  // match with operator ==, so a collision costs a comparison, never
+  // correctness.
+  std::size_t h = 0;
+  boost::hash_combine(h, order_);
+  for (unsigned dim = 0; dim < order_; dim++)
+  {
+    boost::hash_combine(h, min_[dim]);
+    boost::hash_combine(h, max_[dim]);
+  }
+  return h;
 }
 
 std::vector<double> AxisAlignedHyperRectangle::Centroid() const
