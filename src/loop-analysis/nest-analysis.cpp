@@ -64,6 +64,14 @@ bool gEnableLinkTransfers =
 bool gEnableToroidalLinks =
   (getenv("TIMELOOP_ENABLE_TOROIDAL_LINKS") != NULL) &&
   (strcmp(getenv("TIMELOOP_ENABLE_TOROIDAL_LINKS"), "0") != 0);
+// timeloop-model.map+stats.xml is a boost XML serialization of the engine and the
+// mapping. It is the largest output a model run produces and nothing in the
+// timeloopfe flow reads it (that path parses stats.txt, map.txt and ART.yaml), so
+// callers running the model over many mappings can opt out of building and writing
+// it. Default is unchanged: the file is emitted unless this is set.
+bool gEmitXmlOutput =
+  (getenv("TIMELOOP_DISABLE_XML_OUTPUT") == NULL) ||
+  (strcmp(getenv("TIMELOOP_DISABLE_XML_OUTPUT"), "0") == 0);
 bool gExtrapolateUniformTemporal =
   (getenv("TIMELOOP_DISABLE_TEMPORAL_EXTRAPOLATION") == NULL) ||
   (strcmp(getenv("TIMELOOP_DISABLE_TEMPORAL_EXTRAPOLATION"), "0") == 0);

@@ -34,6 +34,7 @@
 #include "util/args.hpp"
 
 extern bool gTerminateEval;
+extern bool gEmitXmlOutput;
 
 void handler(int s)
 {
@@ -93,6 +94,8 @@ int main(int argc, char* argv[])
 
   for (const auto& [fname_suffix, content_string] : fname_to_string)
   {
+    if (!gEmitXmlOutput && fname_suffix == "map+stats.xml")
+      continue;
     std::ofstream file(out_prefix + "." + fname_suffix);
     file << content_string;
     file.close();

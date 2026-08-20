@@ -33,6 +33,8 @@
 #include "applications/model/model.hpp"
 #include "layout/layout.hpp"
 
+extern bool gEmitXmlOutput;
+
 //--------------------------------------------//
 //                Application                 //
 //--------------------------------------------//
@@ -320,13 +322,17 @@ Model::Stats Model::Run()
     stats_txt << engine << std::endl;
   }
 
-  // Print the engine stats and mapping to an XML file
+  // Print the engine stats and mapping to an XML file, unless the caller opted out
+  // with TIMELOOP_DISABLE_XML_OUTPUT (see gEmitXmlOutput).
   std::stringstream xml_str;
-  boost::archive::xml_oarchive ar(xml_str);
-  ar << BOOST_SERIALIZATION_NVP(engine);
-  ar << BOOST_SERIALIZATION_NVP(mapping);
-  const Model* a = this;
-  ar << BOOST_SERIALIZATION_NVP(a);
+  if (gEmitXmlOutput)
+  {
+    boost::archive::xml_oarchive ar(xml_str);
+    ar << BOOST_SERIALIZATION_NVP(engine);
+    ar << BOOST_SERIALIZATION_NVP(mapping);
+    const Model* a = this;
+    ar << BOOST_SERIALIZATION_NVP(a);
+  }
 
   // Print the mapping in Tenssella input format.
   std::stringstream tenssella_out;
