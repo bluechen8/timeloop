@@ -121,6 +121,15 @@ if "NTLPATH" in os.environ:
     env.Append(LIBPATH = [NTLPATH + '/lib'])
     env.Append(CPPFLAGS = ['-isystem', NTLPATH + '/include'])
 
+# Bake those same prefixes into the binaries as a RUNPATH. Every block above
+# adds a directory to LIBPATH, which is a link-time search path only; without
+# this, running timeloop-* needs LD_LIBRARY_PATH naming the same directories,
+# which also puts them ahead of the system ones for every other process in the
+# shell. Derived from LIBPATH so a new prefix variable cannot be missed here.
+# The isabs filter drops the relative '.' entry; --static needs no RUNPATH.
+if not GetOption('link_static'):
+    env.AppendUnique(RPATH = [d for d in env['LIBPATH'] if os.path.isabs(str(d))])
+
 if GetOption('use_accelergy'):
     env["CPPDEFINES"] += [('USE_ACCELERGY')]
 
